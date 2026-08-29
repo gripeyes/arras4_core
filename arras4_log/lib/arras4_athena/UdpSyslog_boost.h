@@ -38,11 +38,8 @@ class UdpSyslog
 
         // resolve hostname to target endpoint
         boost::asio::ip::udp::resolver hostNameResolver(mService);
-        boost::asio::ip::udp::resolver::query q(boost::asio::ip::udp::v4(),
-                                                addr,
-                                                std::to_string(port), 
-                                                boost::asio::ip::resolver_query_base::address_configured);
-        mTarget = *hostNameResolver.resolve(q);
+        const auto endpoints = hostNameResolver.resolve(addr, std::to_string(port));
+        mTarget = *endpoints.begin();
 
         // get local host name
         boost::system::error_code err;
