@@ -55,7 +55,11 @@ void UdpSyslog::sendMessage(int priority,
             // if it succeeds then break out of the loop
             break; 
         } catch (const boost::system::system_error& e) {
-            if (e.code() != boost::asio::error::basic_errors::no_permission) {
+            // macOS may report EINVAL from sendto() for a transient or
+            // unavailable UDP target.  Syslog is best-effort; do not let a
+            // logging failure abort the Arras session.
+            if (e.code() != boost::asio::error::basic_errors::no_permission &&
+                e.code() != boost::asio::error::basic_errors::invalid_argument) {
                 throw;
             }
         }
