@@ -201,9 +201,15 @@ Client::Client(const std::string& aUserAgent)
 Client::~Client()
 {
     disconnect();
+    abandonLocalSession();
+}
+
+void
+Client::abandonLocalSession()
+{
 #ifdef FEATURE_LOCAL_SESSIONS
     if (mIsLocal) {
-	    localSessions().abandonSession(api::UUID(mSessionId));
+        localSessions().abandonSession(api::UUID(mSessionId));
     }
 #endif
 }
@@ -786,6 +792,10 @@ Client::createSession(const SessionDefinition& aDefinition,
     // you connect, in an attempt to bypass any values set by the client
     // code
     applyLoggingOverrides();
+
+    // The previous local process can take seconds to exit. Its termination status
+    // must not be reported as if it belonged to the session created below.
+    abandonLocalSession();
 
     disconnect(); // Disconnect first in case we had a connection error
 
