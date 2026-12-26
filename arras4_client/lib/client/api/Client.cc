@@ -481,18 +481,20 @@ Client::shutdownConnection()
             if (mMessageEndpoint)
                 mMessageEndpoint->shutdown();
             mPeer->shutdown();
-            delete mMessageEndpoint;
-            delete mOutgoingQueue;
-            mMessageEndpoint = nullptr;
-            mOutgoingQueue = nullptr;
-            delete mPeerEndpoint;
-            mPeerEndpoint = nullptr;
         } catch (PeerException& /*e*/) {
             // its getting deleted in any case so nothing to do here
         }
 
+        // The shutdown calls above unblock these threads, but they may still be
+        // inside the endpoints or the queue. Join them before deleting either.
         if (mThread.joinable()) mThread.join();
         if (mSendThread.joinable()) mSendThread.join();
+        delete mMessageEndpoint;
+        mMessageEndpoint = nullptr;
+        delete mOutgoingQueue;
+        mOutgoingQueue = nullptr;
+        delete mPeerEndpoint;
+        mPeerEndpoint = nullptr;
         if (mIsLocal) shutdownLocal();
         mPeer.reset();
         mConnectionError = false;
