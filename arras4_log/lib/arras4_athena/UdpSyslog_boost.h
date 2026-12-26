@@ -36,6 +36,10 @@ class UdpSyslog
         boost::asio::ip::udp::endpoint anyAddress;
         mSocket.bind(anyAddress);
 
+        // Logging is best-effort and is called inline from latency-sensitive
+        // Arras message paths, so a send must never block the caller.
+        mSocket.non_blocking(true);
+
         // resolve hostname to target endpoint
         boost::asio::ip::udp::resolver hostNameResolver(mService);
         auto results = hostNameResolver.resolve(boost::asio::ip::udp::v4(), addr, std::to_string(port));
