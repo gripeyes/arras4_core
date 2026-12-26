@@ -119,6 +119,10 @@ public:
     /// Disconnect the Arras socket
     void disconnect();
 
+    /// Stop reporting status from the current local session, if there is one.
+    /// On return, no status callback for it is running or will be started.
+    void abandonLocalSession();
+
     // send the shutdown message which will cause the server
     // to shut down the session and send a status message
     void sendShutdownMessage();

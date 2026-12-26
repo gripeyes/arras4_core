@@ -201,9 +201,15 @@ Client::Client(const std::string& aUserAgent)
 Client::~Client()
 {
     disconnect();
+    abandonLocalSession();
+}
+
+void
+Client::abandonLocalSession()
+{
 #ifdef FEATURE_LOCAL_SESSIONS
     if (mIsLocal) {
-	    localSessions().abandonSession(api::UUID(mSessionId));
+        localSessions().abandonSession(api::UUID(mSessionId));
     }
 #endif
 }
@@ -481,18 +487,20 @@ Client::shutdownConnection()
             if (mMessageEndpoint)
                 mMessageEndpoint->shutdown();
             mPeer->shutdown();
-            delete mMessageEndpoint;
-            delete mOutgoingQueue;
-            mMessageEndpoint = nullptr;
-            mOutgoingQueue = nullptr;
-            delete mPeerEndpoint;
-            mPeerEndpoint = nullptr;
         } catch (PeerException& /*e*/) {
             // its getting deleted in any case so nothing to do here
         }
 
+        // The shutdown calls above unblock these threads, but they may still be
+        // inside the endpoints or the queue. Join them before deleting either.
         if (mThread.joinable()) mThread.join();
         if (mSendThread.joinable()) mSendThread.join();
+        delete mMessageEndpoint;
+        mMessageEndpoint = nullptr;
+        delete mOutgoingQueue;
+        mOutgoingQueue = nullptr;
+        delete mPeerEndpoint;
+        mPeerEndpoint = nullptr;
         if (mIsLocal) shutdownLocal();
         mPeer.reset();
         mConnectionError = false;
@@ -784,6 +792,10 @@ Client::createSession(const SessionDefinition& aDefinition,
     // you connect, in an attempt to bypass any values set by the client
     // code
     applyLoggingOverrides();
+
+    // The previous local process can take seconds to exit. Its termination status
+    // must not be reported as if it belonged to the session created below.
+    abandonLocalSession();
 
     disconnect(); // Disconnect first in case we had a connection error
 

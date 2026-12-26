@@ -101,6 +101,7 @@ Impl::~Impl()
 {
     disconnect();          // required so that the component which we're about to delete doesn't receive
                            // any more messages
+    mClient->abandonLocalSession(); // ...or a late termination status from a local session
     mComponent.reset();    // Now, we can delete these objects.
     mClient->removeExceptionCallback(std::bind(&Impl::ExceptionCallbackWrapper, this, std::placeholders::_1));
     mClient.reset();
