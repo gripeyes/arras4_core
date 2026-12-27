@@ -1329,11 +1329,11 @@ Client::threadProc()
 
             // register socket disconnection with Coordinator
             // (help to identify network issues : ARRAS-3693)
-            registerDisconnect(false,e.what());
 
             notifyException(e);
 
             mConnectionError = true;
+            registerDisconnect(false, e.what());
             break;
         } catch (const ShutdownException&) {
             ARRAS_DEBUG("MessageEndpoint was shut down");
@@ -1371,7 +1371,7 @@ Client::registerDisconnect(bool expected,
 	std::string httpMsgBody = api::objectToString(body);
 	req.setContentType(arras4::network::APPLICATION_JSON);
 
-	const HttpResponse& resp = req.submit(httpMsgBody);
+	const HttpResponse& resp = req.submit(httpMsgBody, 2);
 	if (resp.responseCode() < HTTP_OK ||
 	    resp.responseCode() >= HTTP_BAD_REQUEST) {
 	    ARRAS_LOG_WARN("Failed to notify Coordinator of client disconnect event: status %d",resp.responseCode());
