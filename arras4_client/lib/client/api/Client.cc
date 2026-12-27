@@ -229,12 +229,14 @@ Client::removeComponent(Component* aComponent)
 void
 Client::addExceptionCallback(const ExceptionCallback& callback)
 {
+    std::lock_guard<std::mutex> guard(mExceptionMutex);
     mExceptionCallbacks.push_back(callback);
 }
 
 void
 Client::removeExceptionCallback(const ExceptionCallback& callback)
 {
+    std::lock_guard<std::mutex> guard(mExceptionMutex);
     auto del = callback.target<void(*)(const std::exception&)>();
     for (auto it = mExceptionCallbacks.begin();
          it != mExceptionCallbacks.end();) {
@@ -1227,9 +1229,7 @@ Client::sendProc()
             // disconnected, ignore
         } catch (std::exception& e) {
             // notify client of send exception
-            for (auto it : mExceptionCallbacks) {
-                it(e);
-            }
+            notifyException(e);
         } catch (...) {
             ARRAS_ERROR(log::Id("clientUnhandled") <<
                         log::Session(mSessionId) <<
@@ -1275,6 +1275,26 @@ Client::deliverMessages()
 }
 
 void
+Client::notifyException(const std::exception& e) noexcept
+{
+    std::list<ExceptionCallback> callbacks;
+    try {
+        std::lock_guard<std::mutex> guard(mExceptionMutex);
+        callbacks = mExceptionCallbacks;
+    } catch (...) {
+        ARRAS_ERROR(log::Id("clientUnhandled") << "Cannot copy client error callbacks");
+        return;
+    }
+    for (const auto& callback : callbacks) {
+        try {
+            callback(e);
+        } catch (...) {
+            ARRAS_ERROR(log::Id("clientUnhandled") << "Exception in client error callback");
+        }
+    }
+}
+
+void
 Client::threadProc()
 {
     arras4::log::Logger::instance().setThreadName("message delivery");
@@ -1311,19 +1331,20 @@ Client::threadProc()
             // (help to identify network issues : ARRAS-3693)
             registerDisconnect(false,e.what());
 
-            for (auto it : mExceptionCallbacks) {
-                it(e);
-            }
+            notifyException(e);
 
             mConnectionError = true;
             break;
         } catch (const ShutdownException&) {
             ARRAS_DEBUG("MessageEndpoint was shut down");
+        } catch (const std::exception& e) {
+            notifyException(e);
+            mConnectionError = true;
+            break;
         } catch (...) {
-            ARRAS_ERROR(log::Id("clientUnhandled") <<
-			log::Session(mSessionId) <<
-			"Unhandled exception in delivery thread");
-            throw;
+            notifyException(std::runtime_error("Unhandled exception in delivery thread"));
+            mConnectionError = true;
+            break;
         } 
         
     }
