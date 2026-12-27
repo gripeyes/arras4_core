@@ -18,6 +18,7 @@
 
 #include <unistd.h>
 #include <thread>
+#include <future>
 #include <string>
 #include <fstream>
 #include <signal.h>
@@ -78,18 +79,7 @@ LocalSession::LocalSession(impl::ProcessManager& procman, const std::string& aSe
     mAddress.computation = api::UUID::generate();
 }
 
-LocalSession::~LocalSession()
-{
-    // can't delete while connecting
-    {
-	std::unique_lock<std::mutex> lock(mConnectMutex);
-	while (mConnecting) {
-	    mConnectCondition.wait(lock);
-	}
-    }
-    if (mConnectThread.joinable())
-	mConnectThread.join();
-}
+LocalSession::~LocalSession() = default;
 
 // get an object by key from JSON config data. Returns an empty object if the
 // key doesn't exist or value is not an object
@@ -491,12 +481,7 @@ void LocalSession::connectProc()
     network::Peer** peers = &peer;
     int count = 1;        
     listenPeer.accept(peers,count,CONNECT_TIMEOUT_MS);
-    {
-	std::unique_lock<std::mutex> lock(mConnectMutex);
-	mPeer.reset(peer);
-	mConnecting = false;
-    }
-    mConnectCondition.notify_all();
+    mPeer.reset(peer);
 }
 	
 void LocalSession::start(std::shared_ptr<LocalSession> shared_this,
@@ -506,23 +491,19 @@ void LocalSession::start(std::shared_ptr<LocalSession> shared_this,
 	std::unique_lock<std::mutex> lock(mCallbackMutex);
 	mTerminateCallback = tf;
     }
+    // get() joins the listener and propagates IPC errors on the calling thread.
+    // The future also waits during unwinding if process creation throws.
+    auto connection = std::async(std::launch::async, &LocalSession::connectProc, this);
     mSpawnArgs.observer = shared_this;
-    
-    // start listening for computation to connect
-    mConnecting = true;
-    mConnectThread = std::thread(&LocalSession::connectProc,this);
-
-    // spawn computation
-    spawnProcess();
-    
-    // wait for computation to connect back
-    std::unique_lock<std::mutex> lock(mConnectMutex);
-    while (mConnecting) {
-	mConnectCondition.wait(lock);
+    try {
+        spawnProcess();
+    } catch (...) {
+        mSpawnArgs.observer.reset();
+        throw;
     }
-  
-    if (mConnectThread.joinable())
-	mConnectThread.join();
+    // Process now owns the observer. Do not retain our own shared_ptr.
+    mSpawnArgs.observer.reset();
+    connection.get();
 
     if (!mPeer) {
 	throw SessionError("Computation failed to connect within timeout");

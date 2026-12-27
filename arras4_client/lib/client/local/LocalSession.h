@@ -105,10 +105,7 @@ private:
 
     std::string mIpcAddress;
     std::shared_ptr<network::Peer> mPeer;
-    std::thread mConnectThread;
-    std::mutex mConnectMutex;
-    std::condition_variable mConnectCondition;
-    bool mConnecting = false;
+
 };
 
 }
