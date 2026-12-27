@@ -426,6 +426,7 @@ Client::connectTCP()
     // steal the object out of the unique ptr since it will now
     // persist in the Client object
     mPeer.reset(inetSocketPeer.release());
+    mIsLocal = false;
 
     postConnect();
 }
@@ -893,12 +894,12 @@ Client::createLocal(const SessionDefinition& aDefinition,
 
     mSessionId = sp->address().session.toString();
     mPeer = sp->peer();
+    mIsLocal = true;
     postConnect(); 
 
     progress("Created");
     progressInfo("id",mSessionId);
 
-    mIsLocal = true;
 
     // writes a log line to the user's home dir (this is
     // unconnected with athena logging, and used to make it easier to
@@ -1079,7 +1080,6 @@ Client::createDistributed(const SessionDefinition& aDefinition,
 	throw ClientException(err,
 			      ClientException::GENERAL_ERROR);
     }
-    mIsLocal = false;
 
     ARRAS_ATHENA_TRACE(0,log::Session(mSessionId) <<
                            "{trace:session} clientConnect " <<
