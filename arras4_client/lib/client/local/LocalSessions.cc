@@ -41,7 +41,9 @@ LocalSessions::createSession(api::ObjectConstRef definition,
     } catch (...) {
         // The client cannot find an unregistered session during teardown.
         sp->abandon();
-        sp->stop();
+        // The manager can be destroyed as soon as createSession throws.
+        // Reap the failed child while its monitor and accounting still exist.
+        if (sp->mProcess.lock()) mProcessManager.removeProcess(sp->mAddress.computation);
         throw;
     }
     return sp;

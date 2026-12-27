@@ -287,7 +287,6 @@ void ProcessManager::handleChildExit(pid_t pid,int status)
  
      pp = it->second;
 
-     exit_cb(*pp);
 
      // remove pid from the map
      mPidToProcess.erase(pid);
