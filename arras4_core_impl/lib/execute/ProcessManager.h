@@ -55,6 +55,10 @@ public:
                             const std::string& name = std::string(),
                             const api::UUID& sessionId = api::UUID::null);
 
+    // A one-shot process is removed from the manager when its child is reaped.
+    Process::Ptr addProcess(const api::UUID& id, const std::string& name,
+                            const api::UUID& sessionId, bool retireOnExit);
+
     Process::Ptr getProcess(const api::UUID& id);
     
     // terminate process and remove from manager. Uses fast termination (SIGKILL), but

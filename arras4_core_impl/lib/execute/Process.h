@@ -213,6 +213,7 @@ private:
     const std::string mName;
     const api::UUID mSessionId;        // group identifier (used for logging)
     ProcessManager& mManager;
+    bool mRetireOnExit = false;
     bool mCleanupProcessGroup = false;          // set from SpawnArgs
     std::shared_ptr<ProcessObserver> mObserver; //       "
     
