@@ -16,6 +16,7 @@
 #include <shared_impl/RegistrationData.h>
 #include <shared_impl/ProcessExitCodes.h>
 
+#include <chrono>
 #include <unistd.h>
 #include <thread>
 #include <future>
@@ -36,6 +37,7 @@ namespace {
     const char* ATHENA_PORT = "514";
 
     unsigned CONNECT_TIMEOUT_MS = 20000;
+    unsigned CONNECT_POLL_MS = 100;
     unsigned NEGOTIATION_TIMEOUT_MS = 5000;
 
     unsigned short ARRAS_MESSAGING_API_VERSION_MAJOR=4;
@@ -486,9 +488,16 @@ void LocalSession::connectProc()
     network::IPCSocketPeer listenPeer;
     listenPeer.listen(mIpcAddress);
     network::Peer* peer = nullptr;
-    network::Peer** peers = &peer;
-    int count = 1;        
-    listenPeer.accept(peers,count,CONNECT_TIMEOUT_MS);
+    // A process that has exited will not connect any more, so do not wait for
+    // the whole timeout. It may have connected before it exited, so check once more.
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(CONNECT_TIMEOUT_MS);
+    bool exited = false;
+    while (!peer && !exited && std::chrono::steady_clock::now() < deadline) {
+        exited = mTerminated;
+        network::Peer** peers = &peer;
+        int count = 1;
+        listenPeer.accept(peers,count,exited ? 0 : CONNECT_POLL_MS);
+    }
     mPeer.reset(peer);
 }
 	
@@ -514,7 +523,8 @@ void LocalSession::start(std::shared_ptr<LocalSession> shared_this,
     connection.get();
 
     if (!mPeer) {
-	throw SessionError("Computation failed to connect within timeout");
+	throw SessionError(mTerminated ? "Computation exited before it connected"
+				       : "Computation failed to connect within timeout");
     }
 
     readRegistration();
