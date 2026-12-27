@@ -22,9 +22,16 @@ LocalSessions::createSession(api::ObjectConstRef definition,
 {
     std::shared_ptr<LocalSession> sp = std::make_shared<LocalSession>(mProcessManager, aSessionId);
     sp->setDefinition(definition);
-    sp->start(sp,tf);
-    std::unique_lock<std::mutex> lock(mMutex);
-    mSessions[sp->address().session] = sp;
+    try {
+        sp->start(sp,tf);
+        std::unique_lock<std::mutex> lock(mMutex);
+        mSessions[sp->address().session] = sp;
+    } catch (...) {
+        // The client cannot find an unregistered session during teardown.
+        sp->abandon();
+        sp->stop();
+        throw;
+    }
     return sp;
 }
 
