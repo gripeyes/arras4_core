@@ -18,6 +18,7 @@
 #include <network/BufferedSink.h>
 
 #include <atomic>
+#include <mutex>
 
 namespace arras4 {
     namespace impl {
@@ -59,6 +60,7 @@ private:
     std::unique_ptr<network::BasicFramingSink> mFramedSink;
     std::unique_ptr<network::BufferedSink> mBufferedSink;
     MessageWriter mWriter;
+    std::mutex mWriteMutex;
   
     bool mUseRegistry;
     std::atomic<bool> mShutdown;

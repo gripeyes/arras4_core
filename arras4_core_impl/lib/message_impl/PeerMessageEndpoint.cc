@@ -43,6 +43,9 @@ Envelope PeerMessageEndpoint::getEnvelope()
     
 void  PeerMessageEndpoint::putEnvelope(const Envelope& env) 
 {
+    // Serialization and framing share one writer. Receive and shutdown must
+    // stay independent so they can make progress while a write is blocked.
+    std::lock_guard<std::mutex> lock(mWriteMutex);
     if (mShutdown)
         throw ShutdownException("PeerMessageEndpoint was shut down");
     try {
