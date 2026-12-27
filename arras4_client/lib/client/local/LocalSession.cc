@@ -451,18 +451,26 @@ void LocalSession::spawnProcess()
 			   " [" + mAddress.computation.toString()+"] : failed to save config file");
     }
   
-    mProcess = mProcessManager.addProcess(mAddress.computation,
-					  mName,
-					  mAddress.session);
-    if (!mProcess) {
+    auto process = mProcessManager.addProcess(mAddress.computation, mName,
+                                             mAddress.session, true);
+    if (!process) {
         ARRAS_ERROR(log::Id("processObjectCreateFail") <<
                     log::Session(mAddress.session.toString()) <<
                     "Failed to create Process object for " << mName);
         throw SessionError("Failed to create Process object");
     }
 
-    impl::StateChange sc = mProcess->spawn(mSpawnArgs);
+    mProcess = process;
+    impl::StateChange sc;
+    try {
+        sc = process->spawn(mSpawnArgs);
+    } catch (...) {
+        abandon();
+        mProcessManager.removeProcess(mAddress.computation);
+        throw;
+    }
     if (!impl::StateChange_success(sc)) {
+        mProcessManager.removeProcess(mAddress.computation);
         ARRAS_ERROR(log::Id("processSpawnFail") <<
                     log::Session(mAddress.session.toString()) <<
                     "Failed to spawn process for " << mName);
@@ -541,23 +549,23 @@ void LocalSession::readRegistration()
 
 void LocalSession::stop()
 {
-    if (mProcess) {
-	mTerminationExpected = true;
-	mProcess->terminate(false);
+    if (auto process = mProcess.lock()) {
+        mTerminationExpected = true;
+        process->terminate(false);
     }
 }
   
 void LocalSession::pause()
 {
-    if (mProcess) {
-        mProcess->signal(SIGSTOP,true);
+    if (auto process = mProcess.lock()) {
+        process->signal(SIGSTOP,true);
     }
 }
 
 void LocalSession::resume()
 {
-    if (mProcess) {
-        mProcess->signal(SIGCONT,true);
+    if (auto process = mProcess.lock()) {
+        process->signal(SIGCONT,true);
     }
 }
 
@@ -566,32 +574,48 @@ void LocalSession::onTerminate(const api::UUID& id,
 			       const api::UUID& sessionId,
 			       impl::ExitStatus status)
 {
-    ARRAS_DEBUG("onTerminate called for id: " << id.toString());
     if (id != mAddress.computation ||
-	sessionId != mAddress.session)
-    {
-	ARRAS_ERROR(log::Id("OnTerminateBadId") <<
-		    log::Session(mAddress.session.toString()) <<
-		    "Incorrect computation or session id passed to onTerminate");
-	return;
+        sessionId != mAddress.session) {
+        ARRAS_ERROR(log::Id("OnTerminateBadId") <<
+                    log::Session(mAddress.session.toString()) <<
+                    "Incorrect computation or session id passed to onTerminate");
+        return;
     }
-     
-    std::string typeStr = "fail";
-    if (status.exitType == impl::ExitType::Exit) typeStr = "exit";
-    else if (status.exitType == impl::ExitType::Signal) typeStr = "signal";
-    ARRAS_ATHENA_TRACE(0,log::Session(sessionId.toString()) <<
-		       "{trace:comp} " << typeStr << " " << id.toString() <<
-		       " " << status.status);
 
-    std::unique_lock<std::mutex> lock(mCallbackMutex);
-    if (mTerminateCallback) {
-	status.convertHighExitToSignal();
-	std::string reason = "compExited: " + mName + " " + exitStatusString(status,mTerminationExpected);
-	api::Object disconnectStatus;
-	disconnectStatus["disconnectReason"] = reason;
-	disconnectStatus["execStatus"] = "stopped";
-	disconnectStatus["execStoppedReason"] = reason;
-	mTerminateCallback(mTerminationExpected,disconnectStatus);
+    {
+        std::lock_guard<std::mutex> lock(mCallbackMutex);
+        if (mTerminated) {
+            return;
+        }
+
+        const char* type = "fail";
+        if (status.exitType == impl::ExitType::Exit) type = "exit";
+        else if (status.exitType == impl::ExitType::Signal) type = "signal";
+        ARRAS_ATHENA_TRACE(0,log::Session(sessionId.toString()) <<
+                           "{trace:comp} " << type << " " << id.toString() <<
+                           " " << status.status);
+
+        try {
+            if (mTerminateCallback) {
+                const bool expected = mTerminationExpected;
+                status.convertHighExitToSignal();
+                std::string reason = "compExited: " + mName + " " + exitStatusString(status, expected);
+                api::Object disconnectStatus;
+                disconnectStatus["disconnectReason"] = reason;
+                disconnectStatus["execStatus"] = "stopped";
+                disconnectStatus["execStoppedReason"] = reason;
+                mTerminateCallback(expected, disconnectStatus);
+            }
+        } catch (const std::exception& e) {
+            ARRAS_ERROR(log::Id("localTerminateCallbackFailed") << e.what());
+        } catch (...) {
+            ARRAS_ERROR(log::Id("localTerminateCallbackFailed") << "Unknown exception");
+        }
+        mTerminateCallback = {};
+        mTerminated = true;
+    }
+    if (mRetire) {
+        mRetire();
     }
 }
 

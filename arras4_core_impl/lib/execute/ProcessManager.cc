@@ -121,6 +121,14 @@ Process::Ptr ProcessManager::addProcess(const api::UUID& id,
                                       const std::string& name,
                                       const api::UUID& sessionId)
 {
+    return addProcess(id, name, sessionId, false);
+}
+
+Process::Ptr ProcessManager::addProcess(const api::UUID& id,
+                                       const std::string& name,
+                                       const api::UUID& sessionId,
+                                       bool retireOnExit)
+{
     std::string n(name);
     if (n.empty())
         n = "Process_" + id.toString();
@@ -128,6 +136,7 @@ Process::Ptr ProcessManager::addProcess(const api::UUID& id,
     if (sid.isNull())
         sid = id;
     Process::Ptr pp = std::make_shared<Process>(id,n,sid,*this);
+    pp->mRetireOnExit = retireOnExit;
     std::unique_lock<std::mutex> lock(mProcessesMutex);
     mProcesses[id] = pp;
     return pp;
@@ -267,7 +276,8 @@ void ProcessManager::exitMonitorProc()
 // handle the exit of a child process
 void ProcessManager::handleChildExit(pid_t pid,int status)
 {
-     std::lock_guard<std::mutex> lock(mProcessesMutex);
+     Process::Ptr pp;
+     std::unique_lock<std::mutex> lock(mProcessesMutex);
      std::map<pid_t,Process::Ptr>::iterator it = mPidToProcess.find(pid);
      if (it == mPidToProcess.end()) {
          ARRAS_WARN(log::Id("unmanagedProcessExit") <<
@@ -275,7 +285,7 @@ void ProcessManager::handleChildExit(pid_t pid,int status)
          return;
      }
  
-     Process::Ptr pp = it->second;
+     pp = it->second;
 
      exit_cb(*pp);
 
@@ -292,8 +302,18 @@ void ProcessManager::handleChildExit(pid_t pid,int status)
          exitStatus.status = WTERMSIG(status);
      }
      
-     // mark p as terminated
+     // One-shot observers can notify the application without the manager lock.
+     if (pp->mRetireOnExit) {
+         lock.unlock();
+     }
      pp->terminated(exitStatus);
+     if (pp->mRetireOnExit) {
+         lock.lock();
+         auto process = mProcesses.find(pp->id());
+         if (process != mProcesses.end() && process->second == pp) {
+             mProcesses.erase(process);
+         }
+     }
 
      // if p has "cleanupProcessGroup" flag, run an async detached step
      // to kill all processes in the group

@@ -3,3 +3,7 @@
 
 
 add_subdirectory(testClient)
+
+if(${PROJECT_NAME_UPPER}_BUILD_TESTING)
+    add_subdirectory(testLocalSessions)
+endif()

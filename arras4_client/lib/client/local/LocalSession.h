@@ -75,6 +75,8 @@ public:
 		 pid_t pid);
 
 private:
+    friend class LocalSessions;
+
     api::ObjectConstRef getObject(api::ObjectConstRef obj,
 				  const std::string& key);
     void buildRouting(api::ObjectConstRef clientDef);
@@ -98,7 +100,10 @@ private:
     api::Object mRouting;
     std::string mExecConfigFilePath;
 
-    std::shared_ptr<impl::Process> mProcess;
+    // The manager owns the child, and the child owns its observer.
+    std::weak_ptr<impl::Process> mProcess;
+    std::atomic<bool> mTerminated{false};
+    std::function<void()> mRetire;
     std::atomic<bool> mTerminationExpected{false};
     TerminateFunc mTerminateCallback;
     std::mutex mCallbackMutex;

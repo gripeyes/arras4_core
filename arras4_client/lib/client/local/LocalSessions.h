@@ -21,6 +21,8 @@ class LocalSessions
 {
 public:
     LocalSessions(impl::ProcessManager& procMan);
+    LocalSessions(const LocalSessions&) = delete;
+    LocalSessions& operator=(const LocalSessions&) = delete;
 
     std::shared_ptr<LocalSession> createSession(api::ObjectConstRef definition,
                                                 const std::string& aSessionId,
@@ -32,16 +34,17 @@ public:
     // detach callbacks immediately : used during shutdown of client
     void abandonSession(const api::UUID& sessionId);
 
-
-
 private:
+    struct Registry
+    {
+        std::map<api::UUID, std::shared_ptr<LocalSession>> sessions;
+        std::mutex mutex;
+    };
 
     std::shared_ptr<LocalSession> getSession(const api::UUID& sessionId);
-    
-    impl::ProcessManager& mProcessManager;
 
-    std::map<api::UUID,std::shared_ptr<LocalSession>> mSessions;
-    std::mutex mMutex;
+    impl::ProcessManager& mProcessManager;
+    const std::shared_ptr<Registry> mRegistry;
 
 };
 
