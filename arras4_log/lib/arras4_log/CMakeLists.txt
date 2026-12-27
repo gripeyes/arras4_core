@@ -30,6 +30,7 @@ set_property(TARGET ${LibName}
         AutoLogger.h
         ConsoleLogger.h
         log_platform.h
+        LocalTrace.h
         LogEventStream.h
         Logger.h
         StreamLogger.h

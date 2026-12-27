@@ -20,6 +20,7 @@
 #include <chunking/ChunkingMessageEndpoint.h>
 
 #include <arras4_log/Logger.h>
+#include <arras4_log/LocalTrace.h>
 #include <arras4_log/LogEventStream.h>
 
 #include <exceptions/ShutdownException.h>
@@ -1202,6 +1203,11 @@ Client::sendAsync(const MessageContentConstPtr& content,
     }
 
     try {
+        if (const char* trace = arras4::log::localTrace::path()) {
+            arras4::log::localTrace::event(trace, "enqueue", mSessionId.c_str(),
+                                           env.metadata()->sourceId().toString().c_str(),
+                                           arras4::log::localTrace::now());
+        }
         mOutgoingQueue->push(env);
     } catch (ShutdownException&) {
         throw ClientException("Can't send a message : send queue is shut down",
@@ -1221,7 +1227,17 @@ Client::sendProc()
                 Envelope envelope;
                 mOutgoingQueue->pop(envelope);
                 if (mMessageEndpoint) {
+                    const char* trace = arras4::log::localTrace::path();
+                    const auto traceWire = [&](const char* phase) {
+                        if (trace) {
+                            arras4::log::localTrace::event(trace, phase, envelope.metadata()->from().session.toString().c_str(),
+                                                           envelope.metadata()->sourceId().toString().c_str(),
+                                                           arras4::log::localTrace::now());
+                        }
+                    };
+                    traceWire("wire_begin");
                     mMessageEndpoint->putEnvelope(envelope);
+                    traceWire("wire_end");
                 }
         } catch (ShutdownException&) {
             // queue has been unblocked to give us a chance to exit

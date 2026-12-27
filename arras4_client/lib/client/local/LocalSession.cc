@@ -7,6 +7,7 @@
 #include <message_api/Object.h>
 #include <network/IPCSocketPeer.h>
 #include <arras4_log/Logger.h>
+#include <arras4_log/LocalTrace.h>
 #include <arras4_athena/AthenaLogger.h>
 #include <arras4_log/LogEventStream.h>
 
@@ -237,6 +238,10 @@ void LocalSession::processComputation(const std::string& name,
 	applyPackaging(definition);
     else
 	applyPackaging(definition,contexts[ctxName]);
+
+    if (arras4::log::localTrace::path()) {
+        env.set("MOONRAY_VIEWPORT_TRACE_SESSION", mAddress.session.toString());
+    }
 
     int logLevel = DEFAULT_LOG_LEVEL;
     api::ObjectConstRef logVal = resources["logLevel"];
