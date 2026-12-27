@@ -12,6 +12,7 @@
 
 #include <atomic>
 #include <list>
+#include <mutex>
 #include <memory>
 #include <string>
 #include <thread>
@@ -243,6 +244,7 @@ protected:
     AcapSessionID mAcapSessionId;
 
     // Error handling callback
+    std::mutex mExceptionMutex;
     std::list<ExceptionCallback> mExceptionCallbacks;
 
     std::string mUserAgent;

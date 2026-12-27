@@ -229,12 +229,14 @@ Client::removeComponent(Component* aComponent)
 void
 Client::addExceptionCallback(const ExceptionCallback& callback)
 {
+    std::lock_guard<std::mutex> guard(mExceptionMutex);
     mExceptionCallbacks.push_back(callback);
 }
 
 void
 Client::removeExceptionCallback(const ExceptionCallback& callback)
 {
+    std::lock_guard<std::mutex> guard(mExceptionMutex);
     auto del = callback.target<void(*)(const std::exception&)>();
     for (auto it = mExceptionCallbacks.begin();
          it != mExceptionCallbacks.end();) {
@@ -1275,7 +1277,15 @@ Client::deliverMessages()
 void
 Client::notifyException(const std::exception& e) noexcept
 {
-    for (const auto& callback : mExceptionCallbacks) {
+    std::list<ExceptionCallback> callbacks;
+    try {
+        std::lock_guard<std::mutex> guard(mExceptionMutex);
+        callbacks = mExceptionCallbacks;
+    } catch (...) {
+        ARRAS_ERROR(log::Id("clientUnhandled") << "Cannot copy client error callbacks");
+        return;
+    }
+    for (const auto& callback : callbacks) {
         try {
             callback(e);
         } catch (...) {
