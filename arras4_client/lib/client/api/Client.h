@@ -266,6 +266,7 @@ private:
     void deliverMessages();
 
     // this method blocks for incoming messages
+    void notifyException(const std::exception& e) noexcept;
     void threadProc();
 
     void sendProc();
