@@ -50,6 +50,9 @@ int runChild(const char* configPath)
     input >> config;
     unlink(configPath);
 
+    const auto mode = config["config"]["retirement"]["testMode"].asString();
+    if (mode == "never connects") return 1;
+
     network::IPCSocketPeer peer;
     const auto socket = config["ipc"].asString();
     const auto deadline = std::chrono::steady_clock::now() + 2s;
@@ -65,7 +68,6 @@ int runChild(const char* configPath)
         }
     }
 
-    auto mode = config["config"]["retirement"]["testMode"].asString();
     impl::RegistrationData registration(mode == "bad registration" ? 0 : 4, 0, 0);
     registration.mType = impl::REGISTRATION_EXECUTOR;
     peer.send_or_throw(&registration, sizeof(registration), "testLocalSessions::runChild");
@@ -191,6 +193,17 @@ void runSessions(const char* binary)
         }
         require(observations->calls == (abandon ? 0u : 1u), "Wrong shutdown callback count");
     }
+
+    computation["testMode"] = "never connects";
+    const auto started = std::chrono::steady_clock::now();
+    std::string reason;
+    try {
+        sessions->createSession(definition, api::UUID::generate().toString(), {});
+    } catch (const client::SessionError& error) {
+        reason = error.what();
+    }
+    require(reason == "Computation exited before it connected", "Exited child was not reported");
+    require(std::chrono::steady_clock::now() - started < 2s, "Waited for a child that had exited");
 
     computation["testMode"] = "bad registration";
     try {
