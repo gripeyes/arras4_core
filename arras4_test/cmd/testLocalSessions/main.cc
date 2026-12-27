@@ -117,6 +117,7 @@ void runSessions(const char* binary)
     api::Object definition;
     definition["computations"]["(client)"] = api::emptyObject;
     auto& computation = definition["computations"]["retirement"];
+    computation["environment"] = api::emptyObject;
     computation["requirements"]["packaging_system"] = "current-environment";
     computation["requirements"]["resources"]["cores"] = 1;
     computation["requirements"]["resources"]["memoryMB"] = 64;
@@ -175,6 +176,21 @@ void runSessions(const char* binary)
     }
     waitFor([&] { return descriptorCount() <= baseline; },
             "Local session descriptors accumulated");
+
+    for (bool abandon : {false, true}) {
+        auto observations = std::make_shared<Observations>();
+        {
+            impl::ProcessManager closing(0, false, false, false, false);
+            client::LocalSessions registry(closing);
+            computation["testMode"] = "abandon";
+            const auto id = api::UUID::generate();
+            auto child = registry.createSession(definition, id.toString(),
+                [observations](bool, api::ObjectConstRef) { ++observations->calls; });
+            if (abandon) registry.abandonSession(id);
+            // No explicit stop. Immediate destruction must reap the child.
+        }
+        require(observations->calls == (abandon ? 0u : 1u), "Wrong shutdown callback count");
+    }
 
     computation["testMode"] = "bad registration";
     try {

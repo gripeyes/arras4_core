@@ -110,6 +110,19 @@ ProcessManager::setProcessController(std::shared_ptr<ProcessController> controll
 
 ProcessManager::~ProcessManager()
 {
+    // One-shot children can outlive the session registry. Keep the exit
+    // monitor and memory accounting alive until those children have exited.
+    // The monitor needs the registry lock to deliver their exit status.
+    std::vector<Process::Ptr> local;
+    {
+        std::lock_guard<std::mutex> lock(mProcessesMutex);
+        for (const auto& entry : mProcesses) {
+            if (entry.second->mRetireOnExit) local.push_back(entry.second);
+        }
+    }
+    for (auto& child : local) child->terminate(true);
+    for (auto& child : local) child->waitForExit(nullptr);
+
     mRunThreads = false;
     if (mExitMonitorThread.joinable())
         mExitMonitorThread.join();
