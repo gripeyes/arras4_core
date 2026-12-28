@@ -229,6 +229,11 @@ public:
     // set the channel name for progress messages
     static void setProgressChannel(const std::string& channel);
 
+    // Create the shared state of local sessions now. Static objects are destroyed
+    // in reverse order, so a static object that ends local sessions in its
+    // destructor must call this before it is constructed.
+    static void prepareLocalSessions();
+
 private:
     friend class internal::MultiImpl;
     std::unique_ptr<internal::Impl> mImpl;
