@@ -550,6 +550,14 @@ SDK::setProgressChannel(const std::string& channel)
 #endif
 }
 
+/* static */ void
+SDK::prepareLocalSessions()
+{
+#ifdef FEATURE_LOCAL_SESSIONS
+    client::Client::localSessions();
+#endif
+}
+
 
 } // end namespace sdk
 } // end namespace arras
