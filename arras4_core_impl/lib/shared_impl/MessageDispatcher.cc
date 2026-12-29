@@ -12,6 +12,8 @@
 #include <message_impl/MessageReader.h>
 #include <message_impl/MessageWriter.h>
 
+#include <pthread.h>
+
 #include <arras4_log/Logger.h>
 #include <arras4_log/LogEventStream.h>
 
@@ -19,6 +21,43 @@ using namespace arras4::network;
 
 namespace arras4 {
     namespace impl {
+
+namespace {
+
+#ifdef __APPLE__
+// Secondary threads get 512 KB of stack on macOS and 8 MB on Linux. Shading can need
+// more than 512 KB, so run the function on a thread with the Linux size.
+template <typename Function>
+void
+runWithLargeStack(Function function)
+{
+    constexpr size_t stackSize = 8 * 1024 * 1024;
+    pthread_attr_t attributes;
+    pthread_attr_init(&attributes);
+    pthread_t thread;
+    const bool started =
+        pthread_attr_setstacksize(&attributes, stackSize) == 0 &&
+        pthread_create(&thread, &attributes, [](void* data) -> void* {
+            (*static_cast<Function*>(data))();
+            return nullptr;
+        }, &function) == 0;
+    pthread_attr_destroy(&attributes);
+    if (started) {
+        pthread_join(thread, nullptr);
+    } else {
+        function();
+    }
+}
+#else
+template <typename Function>
+void
+runWithLargeStack(Function function)
+{
+    function();
+}
+#endif
+
+} // namespace
 
 std::chrono::microseconds MessageDispatcher::NO_IDLE(0);
 
@@ -134,7 +173,9 @@ void MessageDispatcher::masterThreadProc()
     if (mState != DispatcherState::Exiting) {
         // start sending and dispatching messages
         outgoing = std::thread(&MessageDispatcher::outgoingThreadProc, this);
-        handler = std::thread(&MessageDispatcher::handlerThreadProc,this);
+        handler = std::thread([this]() {
+            runWithLargeStack([this]() { handlerThreadProc(); });
+        });
         mLimits.apply(handler);
 
         // wait for the signal to exit
